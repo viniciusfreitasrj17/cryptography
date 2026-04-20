@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-dir_default=~/.charteau_sha256
+dir_default=~/.charteau-sha256
 version='1.0.0'
 
 if [[ $1 = 'version' ]] || [[ $1 = '--version' ]] || [[ $1 = '-v' ]]; then
@@ -20,6 +20,7 @@ if [[ "$1" = "help" ]] || [[ "$1" = "--help" ]] || [[ "$1" = "-h" ]]; then
     echo "  delete <name>                        Delete a password by name (will prompt for the master password)"
     echo "  gen <length>                         Generate a random password"
     echo "  help                                 Display this help message"
+    echo "  version                              Display the version of the password manager"
     exit 0
 fi
 

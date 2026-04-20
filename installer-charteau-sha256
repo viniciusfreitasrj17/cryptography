@@ -9,7 +9,7 @@ if ! [[ "$UID" -eq "0" ]]; then
   { echo -e "$error Permission denied, are you root?"; exit 1 ;}
 fi
 
-curl -L "https://github.com/viniciusfreitasrj17/cryptography/releases/latest/download/charteau-sha256" -o /usr/local/bin/charteau-sha256
+curl -L "https://github.com/viniciusfreitasrj17/cryptography/releases/download/1.0.0/charteau-sha256" -o /usr/local/bin/charteau-sha256
 chmod +x /usr/local/bin/charteau-sha256
 [[ $(type -p /usr/bin/charteau-sha256) ]] && { rm /usr/bin/charteau-sha256 ;}
 ln -s /usr/local/bin/charteau-sha256 /usr/bin/charteau-sha256
