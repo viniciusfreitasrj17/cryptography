@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+
+ok="\033[32;1m[OK]\033[m"
+error="\033[31;1m[Error]\033[m"
+cyan="\033[36;1m"
+close_color="\033[m"
+
+if ! [[ "$UID" -eq "0" ]]; then
+  { echo -e "$error Permission denied, are you root?"; exit 1 ;}
+fi
+
+curl -L "https://github.com/viniciusfreitasrj17/cryptography/releases/latest/download/charteau-sha256" -o /usr/local/bin/charteau-sha256
+chmod +x /usr/local/bin/charteau-sha256
+[[ $(type -p /usr/bin/charteau-sha256) ]] && { rm /usr/bin/charteau-sha256 ;}
+ln -s /usr/local/bin/charteau-sha256 /usr/bin/charteau-sha256
+
+[[ "$?" -eq "0" ]] || { echo -e "\n$error Some error happen"; exit 1 ;}
+
+echo -e "\n$ok ${cyan}charteau-sha256 installed, run: charteau-sha256 help${close_color}"
+exit 0

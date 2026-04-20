@@ -1,0 +1,227 @@
+#!/usr/bin/env bash
+
+dir_default=~/.charteau_sha256
+version='1.0.0'
+
+if [[ $1 = 'version' ]] || [[ $1 = '--version' ]] || [[ $1 = '-v' ]]; then
+    echo "Charteau SHA256 - $version"
+    exit 0
+fi
+
+
+if [[ "$1" = "help" ]] || [[ "$1" = "--help" ]] || [[ "$1" = "-h" ]]; then
+    echo "Charteau SHA256 - A simple password manager"
+    echo "Usage: ./charteau-sha256 <command> [options]"
+    echo "Commands:"
+    echo "  init                                 Initialize the password manager (create the necessary files and directories)"
+    echo "  add <name> [<description>]           Add a password with name and description"
+    echo "  get <name> [-s|--silent] [<seconds>] Get the password by name (will prompt for the master password)"
+    echo "  list                                 List all passwords with their names and descriptions (will prompt for the master password)"
+    echo "  delete <name>                        Delete a password by name (will prompt for the master password)"
+    echo "  gen <length>                         Generate a random password"
+    echo "  help                                 Display this help message"
+    exit 0
+fi
+
+if [[ "$1" = "init" ]]; then
+    # Create the necessary files and directories for the password manager
+
+    if [[ -d $dir_default ]] && [[ ! -n "$(find $dir_default -maxdepth 0 -empty)" ]]; then
+        echo -e "\033[0;31mConfig already exists in $dir_default\033[0m"
+        exit 1
+    fi
+
+    mkdir -p $dir_default
+    touch $dir_default/passwords.csv
+    echo 'name;encrypted;description' > $dir_default/passwords.csv
+    echo "Password manager initialized."
+    exit 0
+fi
+
+if [[ "$1" = "add" ]]; then
+    # Add a password with name and description
+
+    if [[ -z "$2" ]]; then
+        echo -e "\033[0;31mUsage: ./charteau-sha256 add <name> [<description>]\033[0m"
+        exit 1
+    fi
+
+    if [[ ! -d $dir_default ]]; then
+        echo -e "\033[0;31mConfig not found. Please run './charteau-sha256 init' first.\033[0m"
+        exit 1
+    fi
+
+    read -sp 'Type your password (This password is for this record): ' pass_gen; echo -en "\n"
+    read -sp 'Repeat your password: ' pass_gen2; echo -en "\n"
+    [[ ! $pass_gen = $pass_gen2 ]] && { echo -e "\033[0;31mPassword isn't same\033[0m"; exit 1 ; }
+
+    name="$2"
+    password="${name}:::${pass_gen}"
+    description="$3"
+    [[ -z "$description" ]] && description="No description"
+
+    # Check if the name already exists
+    if grep -q "^$name;" $dir_default/passwords.csv; then
+        echo -e "\033[0;31mA password with the name '$name' already exists.\033[0m"
+        exit 1
+    fi
+
+    # Encrypt the password and save it to the file
+    encrypted=$(echo -n "$password" | sha256sum | awk '{print $1}')
+    new_encrypted=$encrypted
+
+    for i in {1..3}; do new_encrypted=$(echo -n "$new_encrypted" | sha256sum | awk '{print $1}'); done
+
+    echo "$name;$new_encrypted;$description" >> $dir_default/passwords.csv
+    echo "Password added successfully."
+    echo "Password for '$name': $encrypted"
+    exit 0
+fi
+
+if [[ "$1" = "get" ]]; then
+    # Get the password by name
+
+    if [[ -z "$2" ]]; then
+        echo -e "\033[0;31mUsage: ./charteau-sha256 get <name>\033[0m"
+        exit 1
+    fi
+
+    if [[ ! -d $dir_default ]]; then
+        echo -e "\033[0;31mConfig not found. Please run './charteau-sha256 init' first.\033[0m"
+        exit 1
+    fi
+
+    seconds=$4
+    if [[ ! $seconds = '' ]]; then
+        if [[ ! "$seconds" =~ ^[0-9]+$ ]] || (( ! seconds > 0 )); then
+            echo -e "\033[0;31mLength must be a positive integer.\033[0m"
+            exit 1
+        fi
+    fi
+
+    name="$2"
+
+    # Check if the name exists
+    if ! grep -q "^$name;" $dir_default/passwords.csv; then
+        echo -e "\033[0;31mNo password found with the name '$name'.\033[0m"
+        exit 1
+    fi
+
+    read -sp 'Type your password: ' pass_gen; echo -en "\n"
+    password="${name}:::${pass_gen}"
+
+    # Get the encrypted from the file
+    line=$(grep "^$name;" $dir_default/passwords.csv)
+    encrypted_storage=$(echo "$line" | cut -d ';' -f 2)
+    encrypted=$(echo -n "$password" | sha256sum | awk '{print $1}')
+    new_encrypted=$encrypted
+
+    for i in {1..3}; do new_encrypted=$(echo -n "$new_encrypted" | sha256sum | awk '{print $1}'); done
+
+    if [[ ! $encrypted_storage = $new_encrypted ]]; then
+        echo -e "\033[0;31mIncorrect password.\033[0m"
+        exit 1
+    fi
+
+    if [[ $3 = '-s' ]] || [[ $3 = '--silent' ]]; then        
+        [[ -z "$seconds" ]] && seconds=10
+
+        echo -n $encrypted | xclip -selection clipboard
+        echo "Password copied to Clipboard."
+        echo "$seconds second to use"
+        for i in $(eval echo {1..$seconds}); do echo $i; sleep 1s; done
+        echo -n '' | xclip -selection clipboard
+        echo 'Clipboard Empty!'
+        exit 0
+    fi
+
+    echo "Password for '$name': $encrypted"
+    exit 0
+fi
+
+if [[ "$1" = "list" ]]; then
+    # List all passwords with their names and descriptions
+
+    if [[ ! -d $dir_default ]]; then
+        echo -e "\033[0;31mConfig not found. Please run './charteau-sha256 init' first.\033[0m"
+        exit 1
+    fi
+
+    first=1
+    echo "-------------------------"
+
+    while IFS= read -r line; do
+        if [[ $first -eq 1 ]]; then
+            first=0
+            continue
+        fi
+        name=$(echo "$line" | cut -d ';' -f 1)
+        description=$(echo "$line" | cut -d ';' -f 3)
+
+        echo "Name: $name"
+        echo "Description: $description"
+        echo "-------------------------"
+    done < $dir_default/passwords.csv
+    exit 0
+fi
+
+if [[ "$1" = "delete" ]]; then
+    # Delete a password by name
+
+    if [[ -z "$2" ]]; then
+        echo -e "\033[0;31mUsage: ./charteau-sha256 delete <name>\033[0m"
+        exit 1
+    fi
+
+    if [[ ! -d $dir_default ]]; then
+        echo -e "\033[0;31mConfig not found. Please run './charteau-sha256 init' first.\033[0m"
+        exit 1
+    fi
+
+    name="$2"
+
+    # Check if the name exists
+    if ! grep -q "^$name;" $dir_default/passwords.csv; then
+        echo -e "\033[0;31mNo password found with the name '$name'.\033[0m"
+        exit 1
+    fi
+
+    read -sp 'Type your password: ' pass_gen; echo -en "\n"
+    password="${name}:::${pass_gen}"
+    encrypted_storage=$(grep "^$name;" $dir_default/passwords.csv | cut -d ';' -f 2)
+    encrypted=$(echo -n "$password" | sha256sum | awk '{print $1}')
+    new_encrypted=$encrypted
+
+    for i in {1..3}; do new_encrypted=$(echo -n "$new_encrypted" | sha256sum | awk '{print $1}'); done
+
+    if [[ ! $encrypted_storage = $new_encrypted ]]; then
+        echo -e "\033[0;31mIncorrect password.\033[0m"
+        exit 1
+    fi
+
+    # Delete the line from the file
+    grep -v "^$name;" $dir_default/passwords.csv > $dir_default/passwords_temp.csv
+    mv $dir_default/passwords_temp.csv $dir_default/passwords.csv
+    echo "Password for '$name' deleted successfully."
+    exit 0
+fi
+
+
+if [[ "$1" = "gen" ]]; then
+    # Generate a random password
+
+    if [[ -n "$2" ]]; then
+        var="$2"
+        if [[ ! "$var" =~ ^[0-9]+$ ]] || (( ! var > 0 )); then
+            echo -e "\033[0;31mLength must be a positive integer.\033[0m"
+            exit 1
+        fi
+            
+        length="$var"
+    else
+        length=16
+    fi
+
+    pwgen -cnsCy -r '#\\' "$length" 1
+    exit 0
+fi
